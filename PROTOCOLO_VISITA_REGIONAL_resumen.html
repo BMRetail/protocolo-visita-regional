@@ -742,7 +742,7 @@ function resumenVisitaHtml(c, r){
   lin.push(`<b>Iniciada:</b> ${fh(c.creado)||'—'}${quien(c.registradoPor)?' por '+esc(quien(c.registradoPor)):(c.origen==='Forms'?' (cargada de los Forms)':'')}`);
   if(c.continuadoPor) lin.push(`<b>Continuada:</b> ${fh(c.continuadoPor.fecha)} por ${esc(quien(c.continuadoPor))}`);
   lin.push(c.estado==='completada'
-    ? `<b>Finalizada:</b> ${fh(c.completado)||'—'}${c.completadoPor?' por '+esc(quien(c.completadoPor)):''}`
+    ? `<b>Finalizada:</b> ${fh(c.completado)||'—'}${c.completadoPor?' por '+esc(quien(c.completadoPor)):''}${c.cerradaAdmin?' (cerrada por administración tal como estaba)':''}`
     : `<b>Finalizada:</b> todavía no (pendiente)`);
   const k=r.completitud;
   if(k && k.total){
@@ -764,6 +764,7 @@ function adminAccionesHtml(id, c){
   return `<div class="admin-acciones"><b style="color:#777">Administración:</b>`
     + (otras.length ? `<select id="fusionar-destino">${otras.map(([k,r])=>`<option value="${k}">${fES(r.fecha)} · ${esc(r.director||'')} · ${r.estado==='completada'?'completada':'pendiente'} · ${(r.completitud||{}).completas??'?'}/${(r.completitud||{}).total??'?'}</option>`).join('')}</select>
       <button class="btn-reabrir" onclick="fusionarVisita('${id}')">Fusionar en esa visita</button>` : '')
+    + (c.estado==='pendiente' ? `<button class="btn-reabrir" style="border-color:#2e7d32;color:#2e7d32" onclick="cerrarVisitaAdmin('${id}')">✓ Cerrar visita</button>` : '')
     + `<button class="btn-reabrir" style="border-color:#999;color:#777" onclick="anularVisita('${id}')">Anular</button></div>`;
 }
 function hojasVisita(o, pre, out){
@@ -818,12 +819,29 @@ window.fusionarVisita = async function(id){
     alert(`Hecho: ${Object.keys(copiar).length} respuestas copiadas y visita anulada.`);
   }catch(e){ alert('No se pudo fusionar: '+e.message); }
 };
+// Administración: cierra una visita pendiente tal como está (p. ej. las antiguas de Forms), sin tocar
+// ninguna respuesta. Deja de salir en los avisos de pendientes de su tienda. Se puede reabrir.
+window.cerrarVisitaAdmin = async function(id){
+  const r=visitasCache[id]||{};
+  if(!confirm(`¿Cerrar la visita de ${r.tienda||''} del ${fES(r.fecha)} tal como está?
+
+No se cambia ninguna respuesta. Dejará de salir como pendiente en su tienda. Se puede reabrir.`)) return;
+  try{
+    const ahora=new Date().toISOString();
+    const firma={email:(authInst.currentUser.email||'').toLowerCase(), nombre:(perfil&&perfil.nombre)||'', fecha:ahora};
+    await fb.update(_ref(db,'visitas/'+id+'/cabecera'), {estado:'completada', completado:ahora, completadoPor:firma, pendienteTienda:null, cerradaAdmin:true});
+    await fb.update(_ref(db,'resumenVisitas/'+id), {estado:'completada', completado:ahora, completadoPor:firma.nombre||firma.email, actualizado:ahora});
+    delete detallesCache[id];
+    cerrarFicha();
+    alert('Visita cerrada: ya no saldrá como pendiente en su tienda.');
+  }catch(e){ alert('No se pudo cerrar: '+e.message); }
+};
 // Administración: vuelve a dejar pendiente una visita cerrada (para que la terminen).
 window.reabrirVisita = async function(id){
   const r=visitasCache[id]||{};
   if(!confirm(`¿Reabrir la visita de ${r.tienda||''} del ${fES(r.fecha)}? Volverá a aparecer como pendiente para que la completen.`)) return;
   try{
-    await fb.update(_ref(db,'visitas/'+id+'/cabecera'), {estado:'pendiente', pendienteTienda:r.tienda, completado:null, completadoPor:null});
+    await fb.update(_ref(db,'visitas/'+id+'/cabecera'), {estado:'pendiente', pendienteTienda:r.tienda, completado:null, completadoPor:null, cerradaAdmin:null});
     await fb.update(_ref(db,'resumenVisitas/'+id), {estado:'pendiente', completado:'', completadoPor:'', actualizado:new Date().toISOString()});
     delete detallesCache[id];
     cerrarFicha();
