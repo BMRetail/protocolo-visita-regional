@@ -32,6 +32,17 @@
   .filtros{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:16px}
   .filtros select{border:1.5px solid var(--gris-borde);border-radius:8px;padding:8px 10px;
     font-size:.85rem;background:var(--blanco);color:var(--ink);min-width:160px}
+  /* Filtro desplegable con casillas (mismo formato que el Rutero) */
+  .dd{position:relative}
+  .dd>button{border:1.5px solid var(--gris-borde);border-radius:8px;padding:6px 30px 6px 10px;font-size:.85rem;background:var(--blanco);color:var(--ink);min-width:180px;text-align:left;cursor:pointer;position:relative}
+  .dd>button::after{content:'▾';position:absolute;right:10px;top:12px;color:#888}
+  .dd>button small{display:block;font-size:.62rem;color:#888;text-transform:uppercase;letter-spacing:.04em}
+  .dd .panel{display:none;position:absolute;z-index:30;top:calc(100% + 4px);left:0;background:var(--blanco);border:1px solid var(--gris-borde);border-radius:10px;box-shadow:0 8px 24px rgba(0,0,0,.15);padding:8px;min-width:240px;max-height:320px;overflow:auto}
+  .dd.open .panel{display:block}
+  .dd .panel label{display:flex;gap:8px;align-items:center;font-size:.82rem;padding:5px 4px;cursor:pointer}
+  .dd .panel .acc{display:flex;gap:10px;padding:2px 4px 6px;border-bottom:1px solid var(--gris-borde);margin-bottom:4px}
+  .dd .panel .acc a{font-size:.75rem;color:var(--bm-blue);cursor:pointer;text-decoration:underline}
+  .dd .panel input[type=text]{width:100%;border:1px solid var(--gris-borde);border-radius:6px;padding:6px;font-size:.8rem;margin-bottom:4px;background:var(--blanco);color:var(--ink)}
 
   .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px;margin-bottom:20px}
   .kpi{background:var(--blanco);border-radius:var(--radius);box-shadow:var(--shadow);padding:16px;position:relative}
@@ -181,16 +192,14 @@
 
 <main>
   <div class="filtros">
-    <select id="f-director" onchange="aplicarFiltros()"><option value="">Todos los directores y regionales</option></select>
-    <select id="f-tienda" onchange="aplicarFiltros()"><option value="">Todas las tiendas</option></select>
-    <select id="f-estado" onchange="aplicarFiltros()"><option value="">Todos los estados</option><option value="pendiente">Pendientes</option><option value="completada">Completadas</option></select>
+    <div id="dd-zona" style="display:contents"></div>
     <label id="ver-anuladas-wrap" class="hidden" style="font-size:.8rem;display:flex;align-items:center;gap:6px;color:#777"><input type="checkbox" id="ver-anuladas" onchange="aplicarFiltros()" style="width:auto"> Ver anuladas</label>
   </div>
 
   <div class="kpis">
     <div class="kpi"><span class="info" title="Número de visitas (pendientes y completadas) con los filtros elegidos.">ⓘ</span><div class="num" id="kpi-total">0</div><div class="lbl">Visitas registradas</div></div>
     <div class="kpi"><span class="info" title="Tiendas con al menos una visita, con los filtros elegidos.">ⓘ</span><div class="num" id="kpi-tiendas">0</div><div class="lbl">Tiendas visitadas</div></div>
-    <div class="kpi"><span class="info" title="Tiendas de la red (21, o las tuyas si eres Director de Tienda) sin ninguna visita.">ⓘ</span><div class="num" id="kpi-sinvisitar">0</div><div class="lbl">Tiendas sin visitar</div></div>
+    <div class="kpi"><span class="info" title="Tiendas de la red (21, o las tuyas si eres Director de Tienda) sin ninguna visita, dentro de los regionales y tiendas marcados en los filtros. No depende del filtro Estado.">ⓘ</span><div class="num" id="kpi-sinvisitar">0</div><div class="lbl">Tiendas sin visitar</div></div>
     <div class="kpi alerta"><span class="info" title="Suma de las respuestas en rojo de las visitas (las mismas que marca la ficha).">ⓘ</span><div class="num" id="kpi-alertas">0</div><div class="lbl">Ejes de mejora sin resolver</div></div>
     <div class="kpi alerta"><span class="info" title="Ejes de mejora con plan de acción cuya fecha «¿Cuándo?» ya ha pasado y que nadie ha marcado como «✓ Hecha» en la ficha.">ⓘ</span><div class="num" id="kpi-vencidas">0</div><div class="lbl">Acciones con fecha vencida</div></div>
     <div class="kpi alerta"><span class="info" title="Ejes de mejora sin plan de acción o sin fecha «¿Cuándo?».">ⓘ</span><div class="num" id="kpi-sinplan">0</div><div class="lbl">Ejes sin plan o sin fecha</div></div>
@@ -250,6 +259,11 @@ let visitasCache = {};
 const TIENDAS = ["EIXAMPLE","HOSPITALET","SABADELL","SANT_ADRIA","SANT_BOI","SANT_JUST","GRAU",
   "VALLADOLID","BENAVENTE","PALENCIA","ALCALA","ALCOBENDAS","ALCORCON","ATOCHA",
   "GARCIA_NOBLEJAS","GETAFE","FUENLABRADA","ILLESCAS","SABINILLAS","ESTEPONA","GARRUCHA"];
+// Tiendas de cada Director Regional (igual que en el Registro): sirve para «Tiendas sin visitar» al filtrar por regional.
+const TIENDAS_POR_REGIONAL = {
+  'Santiago Agullo': ["EIXAMPLE","HOSPITALET","SABADELL","SANT_ADRIA","SANT_BOI","SANT_JUST","GRAU","SABINILLAS","ESTEPONA","GARRUCHA"],
+  'Manuel De Dios': ["ALCALA","ALCOBENDAS","ALCORCON","ATOCHA","GARCIA_NOBLEJAS","GETAFE","FUENLABRADA","ILLESCAS","VALLADOLID","BENAVENTE","PALENCIA"],
+};
 
 // ══ ACCESO ══
 // Mismo sistema que la app de Registro: correo + contraseña y permisos en usuarios/<correo con comas>.
@@ -397,32 +411,76 @@ function diasPendienteHtml(c){
 }
 function contarAlertas(r){ const a=(r||{}).alertas||{}; return (a.cliente||0)+(a.secciones||0)+(a.gestion||0); }
 
+// ══ FILTROS: desplegable con casillas, «Todas / Ninguna» y buscador ══
+// null = todo marcado (sin filtro); un Set = solo lo marcado (vacío = «Ninguna», no se ve nada).
+const filtroSel = {director:null, tienda:null, estado:null};
+const filtroOpciones = {director:[], tienda:[], estado:[['pendiente','Pendientes'],['completada','Completadas']]};
+const FILTRO_TITULO = {director:'Director regional', tienda:'Tienda', estado:'Estado'};
+const FILTRO_TODOS = {director:'Todos', tienda:'Todas', estado:'Todos'};
+function ddEtiqueta(id){
+  const ops=filtroOpciones[id], sel=filtroSel[id];
+  const marcadas=ops.filter(o=>sel===null || sel.has(o[0]));
+  const txt = marcadas.length===ops.length ? FILTRO_TODOS[id] : !marcadas.length ? 'Ninguna' : marcadas.length===1 ? marcadas[0][1] : marcadas.length+' seleccionadas';
+  return `<small>${FILTRO_TITULO[id]}</small>${esc(txt)}`;
+}
+function ddHtml(id, busc){
+  const sel=filtroSel[id];
+  return `<div class="dd" id="dd-${id}"><button type="button" onclick="abrirDD('${id}')">${ddEtiqueta(id)}</button><div class="panel">`
+    + `<div class="acc"><a onclick="todasDD('${id}',true)">Todas</a><a onclick="todasDD('${id}',false)">Ninguna</a></div>`
+    + (busc?`<input type="text" placeholder="Buscar…" oninput="buscarDD('${id}',this.value)">`:'')
+    + filtroOpciones[id].map(o=>`<label data-t="${esc(o[1].toLowerCase())}"><input type="checkbox" value="${esc(o[0])}" ${sel===null||sel.has(o[0])?'checked':''} onchange="cambioDD('${id}')">${esc(o[1])}</label>`).join('')
+    + `</div></div>`;
+}
+let filtrosPorPintar=false;
+function pintarFiltros(){
+  filtrosPorPintar=false;
+  document.getElementById('dd-zona').innerHTML = ddHtml('director', false) + ddHtml('tienda', true) + ddHtml('estado', false);
+}
+function cerrarDesplegables(){
+  document.querySelectorAll('.dd.open').forEach(d=>d.classList.remove('open'));
+  if(filtrosPorPintar) pintarFiltros();
+}
+window.abrirDD = id=>{
+  const d=document.getElementById('dd-'+id), abrir=!d.classList.contains('open');
+  cerrarDesplegables();
+  const d2=document.getElementById('dd-'+id); if(abrir) d2.classList.add('open');
+};
+document.addEventListener('click', e=>{ if(!e.target.closest('.dd')) cerrarDesplegables(); });
+window.buscarDD = (id,t)=>{ t=t.toLowerCase(); document.querySelectorAll('#dd-'+id+' label').forEach(l=>l.style.display=l.dataset.t.includes(t)?'':'none'); };
+window.todasDD = (id,on)=>{ document.querySelectorAll('#dd-'+id+' input[type=checkbox]').forEach(i=>{ if(i.closest('label').style.display!=='none') i.checked=on; }); cambioDD(id); };
+window.cambioDD = id=>{
+  const marcadas=[...document.querySelectorAll('#dd-'+id+' input[type=checkbox]')].filter(i=>i.checked).map(i=>i.value);
+  filtroSel[id] = marcadas.length===filtroOpciones[id].length ? null : new Set(marcadas);
+  document.querySelector('#dd-'+id+'>button').innerHTML = ddEtiqueta(id);   // el panel sigue abierto
+  aplicarFiltros();
+};
 function poblarFiltros(){
-  const tiendas = new Set(), directores = new Set();
+  // Tiendas: las de la red (o las del usuario) más cualquier otra que tenga visitas.
+  const tiendas = new Set(tiendasDelUsuario() || TIENDAS), directores = new Set(Object.keys(TIENDAS_POR_REGIONAL));
   Object.values(visitasCache).forEach(v=>{
     const c = v||{};
     if(c.tienda) tiendas.add(c.tienda);
     if(c.director) directores.add(c.director);
   });
-  const selT = document.getElementById('f-tienda'), selD = document.getElementById('f-director');
-  const tActual = selT.value, dActual = selD.value;
-  selT.innerHTML = '<option value="">Todas las tiendas</option>' + [...tiendas].sort().map(t=>`<option>${t}</option>`).join('');
-  selD.innerHTML = '<option value="">Todos los directores y regionales</option>' + [...directores].sort().map(d=>`<option>${d}</option>`).join('');
-  selT.value = tActual; selD.value = dActual;
+  filtroOpciones.tienda = [...tiendas].sort().map(t=>[t,t]);
+  filtroOpciones.director = [...directores].sort().map(d=>[d,d]);
+  // Con un desplegable abierto no se repinta (llegan datos en vivo): se repinta al cerrarlo.
+  if(document.querySelector('.dd.open')){ filtrosPorPintar=true; return; }
+  pintarFiltros();
 }
+poblarFiltros();   // se pintan ya al cargar (luego se rehacen con los datos y el usuario)
 
 window.aplicarFiltros = function(){
-  const fTienda = document.getElementById('f-tienda').value;
-  const fDirector = document.getElementById('f-director').value;
-  const fEstado = document.getElementById('f-estado').value;
+  const fTienda = filtroSel.tienda, fDirector = filtroSel.director, fEstado = filtroSel.estado;
+  const pasa = (sel, v)=> sel===null || sel.has(v);
 
   const verAnuladas = document.getElementById('ver-anuladas').checked;
   const entradas = Object.entries(visitasCache).filter(([id, v])=>{
     const c = v||{};
     if(c.estado==='anulada' && !verAnuladas) return false;
-    if(fTienda && c.tienda!==fTienda) return false;
-    if(fDirector && c.director!==fDirector) return false;
-    if(fEstado && c.estado!==fEstado) return false;
+    if(!pasa(fTienda, c.tienda)) return false;
+    if(!pasa(fDirector, c.director)) return false;
+    if(c.estado!=='anulada' && !pasa(fEstado, c.estado)) return false;
     return true;
   });
 
@@ -431,8 +489,8 @@ window.aplicarFiltros = function(){
   // completadas está visitada aunque se filtren solo las pendientes.
   Object.values(visitasCache).forEach(v=>{ const c=v||{};
     if(c.estado==='anulada' && !verAnuladas) return;
-    if(fTienda && c.tienda!==fTienda) return;
-    if(fDirector && c.director!==fDirector) return;
+    if(!pasa(fTienda, c.tienda)) return;
+    if(!pasa(fDirector, c.director)) return;
     if(c.tienda) tiendas.add(c.tienda); });
   let totalAlertas = 0, totalVencidas = 0, totalSinPlan = 0;
   entradas.forEach(([id,v])=>{
@@ -445,8 +503,13 @@ window.aplicarFiltros = function(){
 
   document.getElementById('kpi-total').textContent = entradas.length;
   document.getElementById('kpi-tiendas').textContent = tiendas.size;
-  const universo = fTienda ? 1 : (tiendasDelUsuario() || TIENDAS).length;
-  document.getElementById('kpi-sinvisitar').textContent = Math.max(0, universo - tiendas.size);
+  // Universo: tiendas de la red (o del usuario) ∩ tiendas de los regionales marcados ∩ tiendas marcadas.
+  let universo = tiendasDelUsuario() || TIENDAS;
+  if(fDirector!==null){ const deRegs=new Set(); let sinMapa=false;
+    fDirector.forEach(r=>{ if(TIENDAS_POR_REGIONAL[r]) TIENDAS_POR_REGIONAL[r].forEach(t=>deRegs.add(t)); else sinMapa=true; });
+    if(!sinMapa) universo = universo.filter(t=>deRegs.has(t)); }
+  if(fTienda!==null) universo = universo.filter(t=>fTienda.has(t));
+  document.getElementById('kpi-sinvisitar').textContent = universo.filter(t=>!tiendas.has(t)).length;
   document.getElementById('kpi-alertas').textContent = totalAlertas;
   document.getElementById('kpi-vencidas').textContent = totalVencidas;
   document.getElementById('kpi-sinplan').textContent = totalSinPlan;
@@ -454,7 +517,8 @@ window.aplicarFiltros = function(){
   const tbody = document.getElementById('tabla-visitas');
   const ordenadas = entradas.sort((a,b)=>{
     const fa=(a[1]||{}).fecha||'', fb=(b[1]||{}).fecha||'';
-    return fEstado==='pendiente' ? fa.localeCompare(fb) : fb.localeCompare(fa);
+    const soloPendientes = fEstado!==null && fEstado.size===1 && fEstado.has('pendiente');
+    return soloPendientes ? fa.localeCompare(fb) : fb.localeCompare(fa);
   });
   tbody.innerHTML = ordenadas.map(([id,v])=>{
     const c=v||{};
