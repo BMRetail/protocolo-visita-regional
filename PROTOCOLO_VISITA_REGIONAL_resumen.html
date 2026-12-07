@@ -427,10 +427,16 @@ window.aplicarFiltros = function(){
   });
 
   const tiendas = new Set(), directores = new Set();
+  // «Tiendas visitadas/sin visitar» no dependen del filtro Estado: una tienda con visitas
+  // completadas está visitada aunque se filtren solo las pendientes.
+  Object.values(visitasCache).forEach(v=>{ const c=v||{};
+    if(c.estado==='anulada' && !verAnuladas) return;
+    if(fTienda && c.tienda!==fTienda) return;
+    if(fDirector && c.director!==fDirector) return;
+    if(c.tienda) tiendas.add(c.tienda); });
   let totalAlertas = 0, totalVencidas = 0, totalSinPlan = 0;
   entradas.forEach(([id,v])=>{
     const c=v||{};
-    if(c.tienda) tiendas.add(c.tienda);
     if(c.director) directores.add(c.director);
     totalAlertas += contarAlertas(v||{});
     totalVencidas += (c.acciones||{}).vencidas||0;
@@ -461,7 +467,7 @@ window.aplicarFiltros = function(){
       <td>${c.directorTienda||''}</td>
       <td><span class="badge ${claseTipo}">${c.tipoVisita||'-'}</span></td>
       <td>${badgeEstado(c.estado)}${c.origen==='Forms'?' <span style="font-size:.68rem;color:#999">(Forms)</span>':''}</td>
-      <td>${c.estado==='completada' && c.completado ? fES(c.completado.slice(0,10)) : '—'}</td>
+      <td>${c.estado==='completada' && c.completado ? fES(c.completado.slice(0,10))+(c.cerradaAdmin?' <span style="font-size:.68rem;color:#999" title="Cerrada por administración tal como estaba">(admin)</span>':'') : '—'}</td>
       <td>${diasPendienteHtml(c)}</td>
       <td>${chipCompletitud(c)}</td>
       <td>${alertas>0?`<span class="badge badge-alerta">${alertas}</span>`:'—'}</td>
@@ -835,18 +841,24 @@ window.fusionarVisita = async function(id){
 // ninguna respuesta. Deja de salir en los avisos de pendientes de su tienda. Se puede reabrir.
 window.cerrarVisitaAdmin = async function(id){
   const r=visitasCache[id]||{};
+  // Aviso si puede estar en curso: fecha de visita de hace 2 días o menos, o tocada hoy.
+  const hoyIso=new Date().toISOString().slice(0,10);
+  const haceDos=new Date(Date.now()-2*86400000).toISOString().slice(0,10);
+  const enCurso=(r.fecha||'')>=haceDos || (r.actualizado||'').slice(0,10)===hoyIso;
   if(!confirm(`¿Cerrar la visita de ${r.tienda||''} del ${fES(r.fecha)} tal como está?
-
+${enCurso?'\n⚠ OJO: es una visita reciente y puede que su director la esté rellenando ahora.\n':''}
 No se cambia ninguna respuesta. Dejará de salir como pendiente en su tienda. Se puede reabrir.`)) return;
+  const ahora=new Date().toISOString();
   try{
-    const ahora=new Date().toISOString();
     const firma={email:(authInst.currentUser.email||'').toLowerCase(), nombre:(perfil&&perfil.nombre)||'', fecha:ahora};
     await fb.update(_ref(db,'visitas/'+id+'/cabecera'), {estado:'completada', completado:ahora, completadoPor:firma, pendienteTienda:null, cerradaAdmin:true});
-    await fb.update(_ref(db,'resumenVisitas/'+id), {estado:'completada', completado:ahora, completadoPor:firma.nombre||firma.email, actualizado:ahora});
+    try{
+      await fb.update(_ref(db,'resumenVisitas/'+id), {estado:'completada', completado:ahora, completadoPor:firma.nombre||firma.email, cerradaAdmin:true, actualizado:ahora});
+    }catch(e){ alert('La visita SÍ se ha cerrado, pero el listado no se pudo actualizar ('+e.message+'). Corrígelo en Inicio → Administración → «🔄 Recalcular resumen».'); }
     delete detallesCache[id];
     cerrarFicha();
     alert('Visita cerrada: ya no saldrá como pendiente en su tienda.');
-  }catch(e){ alert('No se pudo cerrar: '+e.message); }
+  }catch(e){ alert('No se pudo cerrar (no se ha cambiado nada): '+e.message); }
 };
 // Administración: vuelve a dejar pendiente una visita cerrada (para que la terminen).
 window.reabrirVisita = async function(id){
@@ -854,7 +866,7 @@ window.reabrirVisita = async function(id){
   if(!confirm(`¿Reabrir la visita de ${r.tienda||''} del ${fES(r.fecha)}? Volverá a aparecer como pendiente para que la completen.`)) return;
   try{
     await fb.update(_ref(db,'visitas/'+id+'/cabecera'), {estado:'pendiente', pendienteTienda:r.tienda, completado:null, completadoPor:null, cerradaAdmin:null});
-    await fb.update(_ref(db,'resumenVisitas/'+id), {estado:'pendiente', completado:'', completadoPor:'', actualizado:new Date().toISOString()});
+    await fb.update(_ref(db,'resumenVisitas/'+id), {estado:'pendiente', completado:'', completadoPor:'', cerradaAdmin:null, actualizado:new Date().toISOString()});
     delete detallesCache[id];
     cerrarFicha();
     alert('Visita reabierta: aparecerá como pendiente en su tienda.');
