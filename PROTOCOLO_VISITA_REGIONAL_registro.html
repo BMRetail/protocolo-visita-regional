@@ -1316,7 +1316,7 @@ function fichaIndice(v, comp){
     tipoVisita:c.tipoVisita||'', estado:c.estado||'pendiente', origen:c.origen||'',
     alertas:contarEjesMejora(v), acciones:accionesMejora(v),
     creado:c.creado||'', registradoPor:quien(c.registradoPor), continuadoPor:quien(c.continuadoPor),
-    completado:c.completado||'', completadoPor:quien(c.completadoPor),
+    completado:c.completado||'', completadoPor:quien(c.completadoPor), cerradaAdmin:c.cerradaAdmin===true ? true : null,
     actualizado:new Date().toISOString()};
   if(comp) f.completitud={total:comp.total, completas:comp.completas, sinContestar:comp.sinContestar,
     noAplica:comp.noAplica, planesPendientes:comp.planesPendientes};
