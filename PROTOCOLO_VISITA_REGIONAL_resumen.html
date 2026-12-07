@@ -183,6 +183,7 @@
   <div class="filtros">
     <select id="f-director" onchange="aplicarFiltros()"><option value="">Todos los directores y regionales</option></select>
     <select id="f-tienda" onchange="aplicarFiltros()"><option value="">Todas las tiendas</option></select>
+    <select id="f-estado" onchange="aplicarFiltros()"><option value="">Todos los estados</option><option value="pendiente">Pendientes</option><option value="completada">Completadas</option></select>
     <label id="ver-anuladas-wrap" class="hidden" style="font-size:.8rem;display:flex;align-items:center;gap:6px;color:#777"><input type="checkbox" id="ver-anuladas" onchange="aplicarFiltros()" style="width:auto"> Ver anuladas</label>
   </div>
 
@@ -200,7 +201,7 @@
     <div class="scroll-y">
       <table>
         <thead>
-          <tr><th>Fecha</th><th>Tienda</th><th>Director Regional</th><th>Director de Tienda</th><th>Tipo</th><th>Estado</th><th>Finalizada</th><th>Completitud</th><th>Alertas</th><th></th></tr>
+          <tr><th>Fecha</th><th>Tienda</th><th>Director Regional</th><th>Director de Tienda</th><th>Tipo</th><th>Estado</th><th>Finalizada</th><th title="Solo visitas pendientes: días desde la fecha de la visita hasta hoy. En rojo, más de 15 días. Con el filtro «Pendientes», la lista se ordena por este dato (la más antigua arriba).">Días pendiente ⓘ</th><th>Completitud</th><th>Alertas</th><th></th></tr>
         </thead>
         <tbody id="tabla-visitas"></tbody>
       </table>
@@ -386,6 +387,14 @@ function chipCompletitud(r){
   const falt=[].concat(k.sinContestar||[]);
   return `<span class="badge ${ok?'badge-completa':'badge-incompleta'}" title="${ok?'Todas las pantallas contestadas o «No aplica»':'Sin contestar: '+esc(falt.join(', '))}">${k.completas}/${k.total}</span>`;
 }
+// Días pendiente = hoy − fecha de la visita (solo pendientes). Rojo a partir de 16 días.
+function diasPendienteHtml(c){
+  if(c.estado!=='pendiente' || !/^\d{4}-\d{2}-\d{2}$/.test(c.fecha||'')) return '—';
+  const hoy=new Date(); const h=Date.UTC(hoy.getFullYear(),hoy.getMonth(),hoy.getDate());
+  const [y,m,d]=c.fecha.split('-').map(Number);
+  const dias=Math.max(0, Math.round((h-Date.UTC(y,m-1,d))/86400000));
+  return dias>15 ? `<span class="badge badge-alerta">${dias}</span>` : String(dias);
+}
 function contarAlertas(r){ const a=(r||{}).alertas||{}; return (a.cliente||0)+(a.secciones||0)+(a.gestion||0); }
 
 function poblarFiltros(){
@@ -405,6 +414,7 @@ function poblarFiltros(){
 window.aplicarFiltros = function(){
   const fTienda = document.getElementById('f-tienda').value;
   const fDirector = document.getElementById('f-director').value;
+  const fEstado = document.getElementById('f-estado').value;
 
   const verAnuladas = document.getElementById('ver-anuladas').checked;
   const entradas = Object.entries(visitasCache).filter(([id, v])=>{
@@ -412,6 +422,7 @@ window.aplicarFiltros = function(){
     if(c.estado==='anulada' && !verAnuladas) return false;
     if(fTienda && c.tienda!==fTienda) return false;
     if(fDirector && c.director!==fDirector) return false;
+    if(fEstado && c.estado!==fEstado) return false;
     return true;
   });
 
@@ -437,7 +448,7 @@ window.aplicarFiltros = function(){
   const tbody = document.getElementById('tabla-visitas');
   const ordenadas = entradas.sort((a,b)=>{
     const fa=(a[1]||{}).fecha||'', fb=(b[1]||{}).fecha||'';
-    return fb.localeCompare(fa);
+    return fEstado==='pendiente' ? fa.localeCompare(fb) : fb.localeCompare(fa);
   });
   tbody.innerHTML = ordenadas.map(([id,v])=>{
     const c=v||{};
@@ -451,6 +462,7 @@ window.aplicarFiltros = function(){
       <td><span class="badge ${claseTipo}">${c.tipoVisita||'-'}</span></td>
       <td>${badgeEstado(c.estado)}${c.origen==='Forms'?' <span style="font-size:.68rem;color:#999">(Forms)</span>':''}</td>
       <td>${c.estado==='completada' && c.completado ? fES(c.completado.slice(0,10)) : '—'}</td>
+      <td>${diasPendienteHtml(c)}</td>
       <td>${chipCompletitud(c)}</td>
       <td>${alertas>0?`<span class="badge badge-alerta">${alertas}</span>`:'—'}</td>
       <td><button class="btn-refresh" style="color:var(--bm-blue);border-color:var(--bm-blue)" onclick="verDetalle('${id}')">Ver</button></td>
