@@ -760,9 +760,9 @@ function fichaGestion(g){
   const nums=(a,b)=>[a&&a.valor&&'Personas: '+a.valor, b&&b.valor&&'Horas: '+b.valor].filter(Boolean).join(' · ');
   h+=grupo('Horas',
     (ho.excesos ? fila('¿Hay personas con excesos de horas?', ho.excesos.cumple?'Sí':'No', ho.excesos.cumple?'mal':'ok',
-        [nums(ho.excesosPersonas, ho.excesosHoras), ho.excesos.plan].filter(Boolean).join(' — '), ho.excesos.fecha, 'gestion/horas/excesos') : '')
+        [nums(ho.excesosPersonas, ho.excesosHoras), ho.excesos.plan].filter(Boolean).join(' — '), ho.excesos.fecha, 'gestion/horas/excesos', ho.excesos.observaciones) : '')
     + (ho.defecto ? fila('¿Hay personas con defecto de horas?', ho.defecto.cumple?'Sí':'No', ho.defecto.cumple?'mal':'ok',
-        [nums(ho.defectoPersonas, ho.defectoHoras), ho.defecto.plan].filter(Boolean).join(' — '), ho.defecto.fecha, 'gestion/horas/defecto') : ''));
+        [nums(ho.defectoPersonas, ho.defectoHoras), ho.defecto.plan].filter(Boolean).join(' — '), ho.defecto.fecha, 'gestion/horas/defecto', ho.defecto.observaciones) : ''));
   const it=g.indiceTienda;
   if(it) h+=grupo('Índice de la tienda', it.valor ? fila('¿El índice de la tienda es?', it.valor, /peor/i.test(it.valor)?'mal':(/mejor/i.test(it.valor)?'ok':'neutro'), it.plan, it.cuando, 'gestion/indiceTienda') : '');
   h+=grupo('Recursos vs afluencia', filaSiNo(GESTION_GRUPOS[1][2][0][1], (g.recursos||{}).recursosAfluencia, true, 'gestion/recursos/recursosAfluencia'));
@@ -773,7 +773,7 @@ function fichaGestion(g){
       const b=d[k];
       if(!b && !n) return '';
       if(!b) return fila(l+(n?` (${n})`:''), '—', 'neutro');
-      return fila(l+(n?` — ${n}`:''), b.cumple?'Sí':'No', b.cumple?'ok':'mal', b.plan, b.fecha, `gestion/${nodo}/${k}`);
+      return fila(l+(n?` — ${n}`:''), b.cumple?'Sí':'No', b.cumple?'ok':'mal', b.plan, b.fecha, `gestion/${nodo}/${k}`, b.observaciones);
     }).join(''));
   });
   GESTION_GRUPOS.slice(2).forEach(([nodo,titulo,items])=>{
