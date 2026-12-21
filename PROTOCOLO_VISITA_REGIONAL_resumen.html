@@ -581,15 +581,19 @@ function planHtml(plan, cuando){
   if(!plan && !cuando) return '';
   return `<div class="plan">${plan?esc(plan):'<span class="sin-datos">Sin plan de acción</span>'}${cuando?` <strong>· ${fES(cuando)}</strong>`:''}</div>`;
 }
+function obsHtml(obs){
+  return obs && String(obs).trim() ? `<div class="plan"><span style="color:#888">Observaciones:</span> ${esc(obs)}</div>` : '';
+}
 // Una fila pregunta → respuesta. estado: 'ok' | 'mal' | 'neutro'
-function fila(pregunta, respuesta, estado, plan, cuando, ruta){
+// Observaciones: solo se enseñan con la respuesta buena (con la mala va el plan de acción).
+function fila(pregunta, respuesta, estado, plan, cuando, ruta, obs){
   return `<div class="fila ${estado==='mal'?'mal':'bien'}"><div class="q"><span>${esc(pregunta)}</span>
-    <span class="chip ${estado}">${esc(respuesta)}</span></div>${planHtml(plan, cuando)}${estado==='mal' && ruta ? hechaHtml(ruta, cuando) : ''}</div>`;
+    <span class="chip ${estado}">${esc(respuesta)}</span></div>${estado==='mal' ? planHtml(plan, cuando) : (planHtml(plan, cuando) + obsHtml(obs))}${estado==='mal' && ruta ? hechaHtml(ruta, cuando) : ''}</div>`;
 }
 function filaSiNo(pregunta, d, siEsBueno, ruta){
   if(!d || (d.cumple!==true && d.cumple!==false)) return '';
   const bueno = siEsBueno ? d.cumple : !d.cumple;
-  return fila(pregunta, d.cumple?'Sí':'No', bueno?'ok':'mal', d.plan, d.fecha||d.cuando, ruta);
+  return fila(pregunta, d.cumple?'Sí':'No', bueno?'ok':'mal', d.plan, d.fecha||d.cuando, ruta, d.observaciones);
 }
 // ══ «✓ HECHA»: marcar como hecha la acción de un eje de mejora ══
 // Se guarda en visitas/{id}/hechas/{ruta con | en vez de /} = {fecha, email, nombre}.
@@ -667,7 +671,7 @@ function fichaCliente(c){
   const cj=c.customerJourney||{};
   h+=grupo('Customer Journey', CJ_PUNTOS.map(([k,l])=>{
     const d=cj[k]; if(!d) return '';
-    return d.ejeMejora ? fila(l,'Eje de mejora','mal',d.que,d.cuando,`cliente/customerJourney/${k}`) : fila(l,'Correcto','ok');
+    return d.ejeMejora ? fila(l,'Eje de mejora','mal',d.que,d.cuando,`cliente/customerJourney/${k}`) : fila(l,'Correcto','ok',null,null,null,d.observaciones);
   }).join(''));
   const tc=c.tiempoCompra||{};
   [['drive','Cliente Drive'],['tienda','Cliente Tienda'],['mixto','Cliente Mixto']].forEach(([k,l])=>{

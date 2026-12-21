@@ -48,6 +48,9 @@
   .cj-block h3{margin:0 0 6px;font-size:.88rem}
   .cj-extra{display:none;margin-top:8px}
   .cj-extra.show{display:block}
+  /* Observaciones (opcionales) cuando la respuesta es la buena; no cuentan para la completitud */
+  .obs-extra{display:none;margin-top:8px}
+  .obs-extra.show{display:block}
   .saved-badge{font-size:.7rem;color:var(--ok);font-weight:700;opacity:0;transition:opacity .3s}
   .saved-badge.show{opacity:1}
   .toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:var(--slate);
@@ -943,6 +946,10 @@ function restaurarBloqueSiNo(items, pathBase, datosGrupo){
     const fechaEl = document.getElementById(`blq-${pathBase}-${it.key}-fecha`);
     if(planEl) planEl.value = d.plan || '';
     if(fechaEl) fechaEl.value = d.fecha || '';
+    const obsEl = document.getElementById(`blq-${pathBase}-${it.key}-obs`);
+    if(obsEl) obsEl.value = d.observaciones || '';
+    const obsWrap = document.getElementById(`blq-${pathBase}-${it.key}-obs-wrap`);
+    if(obsWrap) obsWrap.classList.toggle('show', (d.cumple===true || d.cumple===false) && !esMalo);
   });
 }
 function restaurarSiNoSimple(idSi, idNo, valor, siEsBueno){
@@ -975,6 +982,8 @@ function restaurarVisitaEnFormulario(datos){
     const cuandoEl = document.getElementById(`cj-${p.key}-cuando`); if(cuandoEl) cuandoEl.value = d.cuando||'';
     restaurarSiNoSimple(`cj-${p.key}-si`, `cj-${p.key}-no`, d.ejeMejora, false);
     const extraEl = document.getElementById(`cj-${p.key}-extra`); if(extraEl) extraEl.classList.toggle('show', d.ejeMejora===true);
+    const obsEl = document.getElementById(`cj-${p.key}-obs`); if(obsEl) obsEl.value = d.observaciones||'';
+    const obsWrap = document.getElementById(`cj-${p.key}-obs-wrap`); if(obsWrap) obsWrap.classList.toggle('show', d.ejeMejora===false);
   });
 
   const tc = cliente.tiempoCompra || {};
@@ -1536,6 +1545,10 @@ function renderCustomerJourney(){
         <label>¿Cuándo?</label>
         <input type="date" id="cj-${p.key}-cuando" onchange="guardarCJTexto('${p.key}')">
       </div>
+      <div class="obs-extra" id="cj-${p.key}-obs-wrap">
+        <label>Observaciones <span style="font-weight:400;color:#888">(opcional)</span></label>
+        <textarea id="cj-${p.key}-obs" onblur="guardarCJTexto('${p.key}')"></textarea>
+      </div>
       <span class="saved-badge" id="cj-${p.key}-badge">✓ Guardado</span>
     </div>
   `).join('');
@@ -1550,17 +1563,25 @@ async function guardarPunto(key, data){
   setTimeout(()=>badge.classList.remove('show'), 1500);
 }
 
+function datosPuntoCJ(key, valor){
+  return {ejeMejora: valor,
+    que: document.getElementById(`cj-${key}-que`).value,
+    cuando: document.getElementById(`cj-${key}-cuando`).value,
+    observaciones: document.getElementById(`cj-${key}-obs`).value};
+}
 window.setEjeMejora=(key, valor)=>{
   document.getElementById(`cj-${key}-si`).classList.toggle('sel-si', valor===true);
   document.getElementById(`cj-${key}-no`).classList.toggle('sel-no', valor===false);
   document.getElementById(`cj-${key}-extra`).classList.toggle('show', valor===true);
-  guardarPunto(key, {ejeMejora: valor});
+  document.getElementById(`cj-${key}-obs-wrap`).classList.toggle('show', valor===false);
+  guardarPunto(key, datosPuntoCJ(key, valor));
 };
 
 window.guardarCJTexto=(key)=>{
-  const que=document.getElementById(`cj-${key}-que`).value;
-  const cuando=document.getElementById(`cj-${key}-cuando`).value;
-  guardarPunto(key, {ejeMejora:true, que, cuando});
+  const si=document.getElementById(`cj-${key}-si`).classList.contains('sel-si');
+  const no=document.getElementById(`cj-${key}-no`).classList.contains('sel-no');
+  if(!si && !no) return;   // sin respuesta todavía
+  guardarPunto(key, datosPuntoCJ(key, si));
 };
 
 window.verJSON=()=>{
@@ -1655,6 +1676,10 @@ function renderBloqueSiNo(items, containerId, pathBase, firebaseBase){
         <label>¿Cuándo?</label>
         <input type="date" id="blq-${pathBase}-${it.key}-fecha" onchange="guardarBloqueSiNo('${pathBase}','${it.key}')">
       </div>
+      <div class="obs-extra" id="blq-${pathBase}-${it.key}-obs-wrap">
+        <label>Observaciones <span style="font-weight:400;color:#888">(opcional)</span></label>
+        <textarea id="blq-${pathBase}-${it.key}-obs" onblur="guardarBloqueSiNo('${pathBase}','${it.key}')"></textarea>
+      </div>
       <span class="saved-badge" id="blq-${pathBase}-${it.key}-badge">✓ Guardado</span>
     </div>
   `).join('');
@@ -1669,6 +1694,7 @@ window.setBloqueSiNo = function(pathBase, key, valor, siEsBueno){
   elSi.dataset.valor = String(valor);
   const esMalo = siEsBueno ? (valor===false) : (valor===true);
   document.getElementById(`blq-${pathBase}-${key}-extra`).classList.toggle('show', esMalo);
+  document.getElementById(`blq-${pathBase}-${key}-obs-wrap`).classList.toggle('show', !esMalo);
   guardarBloqueSiNo(pathBase, key, valor);
 };
 window.guardarBloqueSiNo = async function(pathBase, key, valorForzado){
@@ -1682,7 +1708,8 @@ window.guardarBloqueSiNo = async function(pathBase, key, valorForzado){
   const fb = elSi.closest('[data-fbbase]').dataset.fbbase;
   const plan = document.getElementById(`blq-${pathBase}-${key}-plan`).value;
   const fecha = document.getElementById(`blq-${pathBase}-${key}-fecha`).value;
-  await guardarCampo(`${fb}/${key}`, {cumple:valor, plan, fecha}, `blq-${pathBase}-${key}-badge`);
+  const observaciones = document.getElementById(`blq-${pathBase}-${key}-obs`).value;
+  await guardarCampo(`${fb}/${key}`, {cumple:valor, plan, fecha, observaciones}, `blq-${pathBase}-${key}-badge`);
 };
 
 // ══ CLIENTE DRIVE / TIENDA / MIXTO — hora + NPS de cada uno, uno detrás de otro ══
@@ -2191,7 +2218,7 @@ function limpiarFormulario(){
   document.querySelectorAll('main input, main select, main textarea').forEach(el=>{ el.value=''; });
   document.getElementById('c-fecha').value = hoy();
   document.querySelectorAll('main .sino button').forEach(b=>{ b.classList.remove('sel-si','sel-no'); delete b.dataset.valor; });
-  document.querySelectorAll('main .cj-extra').forEach(e=>e.classList.remove('show'));
+  document.querySelectorAll('main .cj-extra, main .obs-extra').forEach(e=>e.classList.remove('show'));
   document.querySelectorAll('main [id$="-bloque-compro"], main [id$="-bloque-nocompro"]').forEach(e=>e.classList.add('hidden'));
   document.querySelectorAll('main .saved-badge').forEach(b=>b.classList.remove('show'));
   document.getElementById('aviso-pendientes-tienda').classList.add('hidden');
